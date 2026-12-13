@@ -14,7 +14,9 @@
 
   let ROOM = null, mqttClient = null, pc = null, dc = null;
   let makingOffer = false, ignoreOffer = false, peerConnected = false, peerPresent = false;
-  let isInitiator = false, polite = false;
+  let isInitiator = false, polite = false, roleChosen = false, remoteId = null;
+  let pendingCandidates = [];
+  let setupDataChannel = null;
 
   const SIG = () => `chatto/${ROOM}/sig`;
   const CHAT = () => `chatto/${ROOM}/chat`;
@@ -107,23 +109,35 @@
   // ---------- WebRTC ----------
   function setupPeer() {
     if (!('RTCPeerConnection' in window)) { appendSystem('WebRTC not supported — text-only mode via broker.'); return; }
-    isInitiator = (hashCode(ROOM) % 2) === 0; polite = !isInitiator;
     pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
     pc.onnegotiationneeded = async () => { try { makingOffer = true; await pc.setLocalDescription(); signal({ description: pc.localDescription }); } catch (e) {} finally { makingOffer = false; } };
     pc.onicecandidate = ({ candidate }) => { if (candidate) signal({ candidate }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') appendSystem('Direct connection failed. Text still works via the broker.'); };
     function setupDc(ch) { dc = ch; dc.binaryType = 'arraybuffer'; dc.onopen = () => { peerConnected = true; refreshStatus(); pumpFile(); }; dc.onclose = () => { peerConnected = false; refreshStatus(); }; dc.onmessage = (e) => onData(e.data); }
-    if (isInitiator) { setupDc(pc.createDataChannel('chat')); } else { pc.ondatachannel = (e) => setupDc(e.channel); }
+    setupDataChannel = setupDc;
+    pc.ondatachannel = (e) => setupDc(e.channel);
   }
   async function onSignal(msg) {
     if (!pc) return; peerPresent = true; refreshStatus();
+    if ((msg.hello || msg.helloAck) && msg.from) {
+      remoteId = msg.from;
+      if (msg.hello) signal({ helloAck: true });
+      if (!roleChosen) {
+        // Both sides derive complementary roles from the same pair of client IDs.
+        isInitiator = MYID.localeCompare(remoteId) < 0; polite = !isInitiator; roleChosen = true;
+        if (isInitiator && setupDataChannel && !dc) setupDataChannel(pc.createDataChannel('chat'));
+      }
+      return;
+    }
+    if (!roleChosen) return;
     try {
       if (msg.description) {
         const collision = (msg.description.type === 'offer') && (makingOffer || pc.signalingState !== 'stable');
         ignoreOffer = !polite && collision; if (ignoreOffer) return;
         await pc.setRemoteDescription(msg.description);
+        if (pendingCandidates.length) { const queued = pendingCandidates.splice(0); for (const c of queued) await pc.addIceCandidate(c); }
         if (msg.description.type === 'offer') { await pc.setLocalDescription(); signal({ description: pc.localDescription }); }
-      } else if (msg.candidate) { try { await pc.addIceCandidate(msg.candidate); } catch (err) { if (!ignoreOffer) throw err; } }
+      } else if (msg.candidate) { if (!pc.remoteDescription) pendingCandidates.push(msg.candidate); else { try { await pc.addIceCandidate(msg.candidate); } catch (err) { if (!ignoreOffer) throw err; } } }
     } catch (e) {}
   }
 
@@ -153,7 +167,8 @@
     const m = { id: rid(), room: ROOM, sender: 'me', ts: Date.now(), kind: 'text', text };
     appendMessage(m); dbSave(m); updateComposer(); sendTyping(false);
     if (peerConnected && dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'text', id: m.id, ts: m.ts, text }));
-    else mqttClient.publish(CHAT(), JSON.stringify({ t: 'text', from: MYID, id: m.id, ts: m.ts, text }), { qos: 0 });
+    else if (mqttClient && mqttClient.connected) mqttClient.publish(CHAT(), JSON.stringify({ t: 'text', from: MYID, id: m.id, ts: m.ts, text }), { qos: 0 });
+    else appendSystem('Not connected to the signaling service yet. Your message is saved on this device; retry when connected.');
   }
   let typingTimer = null;
   function sendTyping(on) { const p = JSON.stringify({ t: 'typing', on, from: MYID }); if (peerConnected && dc && dc.readyState === 'open') dc.send(p); else if (mqttClient && mqttClient.connected) mqttClient.publish(CHAT(), p, { qos: 0 }); }
