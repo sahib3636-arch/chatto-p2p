@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chatto P2P — Private Chat</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ===== START SCREEN ===== -->
+  <div id="startScreen" class="start">
+    <div class="start-card">
+      <div class="logo">🔐</div>
+      <h1>Chatto P2P</h1>
+      <p class="tagline">Truly private chat. Your messages &amp; media go <b>directly</b> between you and your friend — no server, no account, no phone number.</p>
+
+      <button id="createBtn" class="btn-primary">Start a new chat</button>
+
+      <div class="divider"><span>or join with a code</span></div>
+
+      <div class="join-row">
+        <input id="codeInput" type="text" placeholder="Paste chat link / code" autocomplete="off" />
+        <button id="joinBtn" class="btn-secondary">Join</button>
+      </div>
+      <p class="hint">Share the link with one friend. It's a 1-on-1, peer-to-peer room.</p>
+      <p class="hint small">Hosted free on GitHub Pages · signaling via a public broker · media is end-to-peer.</p>
+    </div>
+  </div>
+
+  <!-- ===== CHAT SCREEN ===== -->
+  <div id="chatScreen" class="chat hidden">
+    <header class="chat-header">
+      <button id="backBtn" class="icon-btn" title="Back">‹</button>
+      <div class="avatar" id="avatar">🙂</div>
+      <div class="peer-info">
+        <div class="peer-name" id="peerName">Private chat</div>
+        <div class="peer-status" id="peerStatus">connecting…</div>
+      </div>
+      <button id="shareBtn" class="icon-btn" title="Share link">🔗</button>
+    </header>
+
+    <main id="messages" class="messages"></main>
+
+    <div id="typingIndicator" class="typing-indicator hidden">friend is typing…</div>
+
+    <footer class="composer">
+      <button id="attachBtn" class="icon-btn attach" title="Send photo or video">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 11h4v2h-4v4h-2v-4H7v-2h4V7h2v6z"/></svg>
+      </button>
+      <input id="fileInput" type="file" accept="image/*,video/*" hidden />
+      <input id="textInput" type="text" placeholder="Type a message" autocomplete="off" />
+      <button id="sendBtn" class="icon-btn send" title="Send">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Share link toast -->
+  <div id="shareToast" class="toast hidden">
+    <div class="toast-inner">
+      <div class="toast-title">Share this link with your friend</div>
+      <div class="toast-link" id="shareLink"></div>
+      <div class="toast-actions">
+        <button id="copyLinkBtn" class="btn-primary small">Copy link</button>
+        <button id="closeToastBtn" class="btn-secondary small">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="mqtt.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
